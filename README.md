@@ -1,8 +1,8 @@
 # Nemo Korea shop rent watch for n8n
 
-**Nemo (nemoapp.kr) only.** Compare weekly known monthly KRW costs (`knownMonthlyCostKrw` = monthly rent + disclosed management fee) for commercial retail shops in Seoul and selected South Korean districts. Default search monitors Gangnam-gu (`서울특별시/강남구`).
+**Nemo (nemoapp.kr) only.** Compare weekly known monthly KRW costs (`knownMonthlyCostKrw` = monthly rent + disclosed management fee) across **17 Korean commercial districts** (plus `all`). Default search monitors Seoul Gangnam-gu (`서울특별시/강남구`).
 
-A disappearing management fee can make an unchanged shop look cheaper overnight. This workflow tracks fee disclosure explicitly, checks VAT consistency, and keeps undisclosed key money (`keyMoneyStatus: "not_listed"`) clearly marked as **undisclosed** rather than zero.
+A disappearing management fee or missing base rent can make an unchanged shop look cheaper overnight. This workflow verifies positive `monthlyRentKrw` on both snapshots, enforces `monthlyRentKrw + disclosed fee === knownMonthlyCostKrw`, checks VAT consistency, and keeps undisclosed key money (`keyMoneyStatus: "not_listed"`) clearly marked as **undisclosed** rather than zero.
 
 **Free MIT template · Paid [Nemo Korea Apify Actor](https://apify.com/evliya/kr-nemoapp-scraper).** At the example Starter rate of $2.70 per 1,000 results with zero start fee, 5 listings cost **$0.0135** (100 listings cost **$0.27/week**). Manual previews also incur Actor result charges.
 
@@ -12,16 +12,37 @@ A disappearing management fee can make an unchanged shop look cheaper overnight.
 
 1. **Import & connect.** Download [workflow-kr-nemo-rent-watch.json](./workflow-kr-nemo-rent-watch.json) and choose **… → Import from File** in n8n. Create one **Header Auth** credential with name `Authorization` and value `Bearer <APIFY_TOKEN>`. Select it on **Start KR**, **Poll KR**, and **Read KR**.
 2. **Preview once.** Keep delivery nodes disabled, run **Manual preview**, and inspect **Build brief → Output → JSON**. Previews never overwrite snapshots or send alerts.
-3. **Configure & activate.** Edit **Watch settings** to choose a supported Korean district selector (or `all`) and `maxItems` (1–200). Enable Slack, SMTP email, or an HTTPS webhook if desired, then activate for **Mondays at 08:00 Asia/Seoul**.
+3. **Configure & activate.** Edit **Watch settings** to choose one of the 17 supported Korean districts (or `all`), boolean `includeDetails`, and `maxItems` (1–200). Those fields are validated before any paid run starts. Enable desired outputs and activate for **Mondays at 08:00 Asia/Seoul**.
 
-## Comparison rules
+## Comparison rules & boundaries
 
 - Matches listings strictly by `listingId`.
-- Compares positive finite `knownMonthlyCostKrw` values only when `vatExcluded` matches as an explicit boolean and management fee disclosure (`disclosed` vs `undisclosed`) is unchanged.
-- A numeric `managementFeeKrw: 0` counts as disclosed; `null` counts as undisclosed. Disappearing fees route to `review`.
-- Deposits and key money stay outside monthly cost comparisons; `keyMoneyStatus: "not_listed"` never turns into zero.
+- Requires positive finite `knownMonthlyCostKrw` **and** positive finite `monthlyRentKrw` on both dates, matching explicit boolean `vatExcluded`, unchanged `feeDisclosure` (`disclosed` vs `undisclosed`), and exact component sum agreement.
+- Deposits and key money remain outside monthly cost comparisons; `keyMoneyStatus: "not_listed"` never becomes zero.
+
+## Optional delivery (isolated per-site variables)
+
+All three delivery nodes ship **disabled**. Because n8n Variables are workspace-scoped, this workflow uses dedicated `WATCH_KR_*` variable names so installing multiple Evliya Studio templates in the same n8n instance will never mix channels or recipients:
+
+| Node | Credential | Non-secret n8n Variable | Output |
+| --- | --- | --- | --- |
+| Send to Slack | Slack API access token | `WATCH_KR_SLACK_CHANNEL` (channel ID) | Plain text brief |
+| Send by email | SMTP credential | `WATCH_KR_FROM` and `WATCH_KR_TO` | Subject + plain text |
+| POST report | Separate Header Auth for your receiver | `WATCH_KR_WEBHOOK_URL` (trusted HTTPS endpoint only) | Full JSON `report` |
+
+Keep credentials in n8n Credentials only—never reuse your Apify token on a webhook receiver, never embed secrets in URLs, and enforce outbound SSRF / HTTPS allowlists at your n8n host network layer before enabling `POST report`. If your n8n plan does not include Variables, replace the expressions with fixed destinations in your private copy.
+
+## Polling, snapshots and recovery
+
+- **Start KR** runs asynchronously at 512 MB with a 600-second Actor timeout, HTTP retries off, and redirects disabled.
+- Status polling checks the original `runId` every 15 seconds for up to 40 checks. `FAILED`, `TIMED-OUT`, `ABORTED`, HTTP errors, or missing/mismatched IDs stop execution without retrying. **Check Apify Runs before manually re-running** so a lost response never causes a duplicate paid run.
+- **Zero-price batch protection:** If a run returns listings where zero rows have a usable positive primary price, the workflow stops before saving and preserves your previous valid weekly baseline.
+- **Static data limits:** `Save on schedule` persists one compact snapshot in `$getWorkflowStaticData('global').weekly` only on scheduled runs. Static data is experimental and intended for single-instance small samples; inspect `report.previousAt` and `report.sampleSize` for coverage changes, and use an external database if you need multi-week history or concurrent queue workers.
+- **Execution retention:** Saved n8n executions can retain raw HTTP payloads; restrict access and configure execution pruning on your n8n instance.
 
 ## Offline verification
+
+Run from the repository root with Node.js 18+ (no packages, network calls, or credentials required):
 
 ```sh
 node test/verify_workflow.mjs
@@ -29,6 +50,6 @@ node test/verify_workflow.mjs
 
 ## Use and disclosure
 
-Evliya Studio maintains this free MIT template and the paid Apify Actor. Review applicable website terms, permissions, and privacy requirements before collecting or forwarding data.
+Evliya Studio maintains this free MIT template and the paid Apify Actor. Access to third-party websites and listing data rights are separate—review applicable platform terms, permissions, and privacy requirements before collecting, storing, or forwarding data.
 
-[More Evliya Studio Actors](https://apify.com/evliya)
+[More Evliya Studio Actors](https://apify.com/evliya) · Repository: https://github.com/Evliya1202/n8n-kr-nemo-rent-watch
