@@ -1,0 +1,668 @@
+{
+  "name": "Monitor Nemo Korea shop rents with Apify",
+  "nodes": [
+    {
+      "name": "Guide",
+      "id": "4fcdd310-ec4f-5e31-85be-686beee8b571",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -610,
+        -100
+      ],
+      "parameters": {
+        "width": 560,
+        "height": 860,
+        "color": 1,
+        "content": "## Nemo (nemoapp.kr) weekly shop rent watch\n\n### How it works\n\nTrack known monthly KRW costs (monthly rent + disclosed management fee) for commercial shops on Nemo across Seoul and selected Korean cities. Changed VAT or management-fee disclosure routes to manual review so a missing fee never creates a fake rent cut. Undisclosed key money stays unknown.\n\n### Setup\n\n1. Create a Header Auth credential with name **Authorization** and value **Bearer <APIFY_TOKEN>**. Select it on Start KR, Poll KR and Read KR.\n2. Run **Manual preview** once and inspect **Build brief**. The template is free; Apify charges per result ($0.0135 for 5 items on Starter, $0 start fee).\n3. Optionally enable Slack, email or webhook delivery and publish for Mondays at 08:00 Asia/Seoul. Manual previews never save snapshots or send alerts.\n\nA lost response can leave a paid run active. Check Apify Runs before starting again."
+      }
+    },
+    {
+      "name": "Step 1",
+      "id": "0435fd76-676a-58b6-8b6f-b0171f29c345",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -40
+      ],
+      "parameters": {
+        "width": 560,
+        "height": 820,
+        "color": 7,
+        "content": "## 1. Set Korea district scope\nChoose a Korean district (default Seoul Gangnam-gu) and `maxItems` in **Watch settings**. Invalid area values stop before any paid request."
+      }
+    },
+    {
+      "name": "Step 2",
+      "id": "6c956f6c-9d19-5469-8dc8-6fc48c73385e",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        600,
+        -40
+      ],
+      "parameters": {
+        "width": 1120,
+        "height": 820,
+        "color": 7,
+        "content": "## 2. Fetch Nemo safely\nStart once at 512 MB. Poll the same run ID up to 40 times. Stop on errors and read the full dataset only after success."
+      }
+    },
+    {
+      "name": "Step 3",
+      "id": "13f3b135-71dd-5a8d-8e38-9cdcbc38d235",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1760,
+        -40
+      ],
+      "parameters": {
+        "width": 1460,
+        "height": 820,
+        "color": 7,
+        "content": "## 3. Compare known monthly cost\nMatch by `listingId`. Flag changed VAT or management fee disclosure to review. Key money stays separate and undisclosed values never become zero."
+      }
+    },
+    {
+      "name": "Manual preview",
+      "id": "d2d87940-398e-5863-8a0e-f7a31343c55b",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        80,
+        220
+      ],
+      "parameters": {}
+    },
+    {
+      "name": "Monday at 08h",
+      "id": "015d11a3-6d62-5532-872e-308fc3d37cf4",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        80,
+        500
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 8,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Watch settings",
+      "id": "c3c175fd-a5b7-5402-8c42-465028b7fe3f",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        340,
+        320
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// Edit Korean area selector and maxItems here. Manual previews also use paid Apify data.\nconst input = {\"area\": \"서울특별시/강남구\", \"maxItems\": 5, \"includeDetails\": true};\nif (!Number.isInteger(input.maxItems) || input.maxItems < 1 || input.maxItems > 200) {\n  throw new Error('Choose 1 to 200 rows before starting. No Actor has started.');\n}\nconst allowedAreas = [\n  \"서울특별시/강남구\", \"서울특별시/서초구\", \"서울특별시/마포구\", \"서울특별시/송파구\",\n  \"서울특별시/영등포구\", \"서울특별시/용산구\", \"서울특별시/성동구\", \"서울특별시/중구\",\n  \"서울특별시/종로구\", \"경기도/성남시-분당구\", \"경기도/수원시-영통구\", \"인천광역시/부평구\",\n  \"부산광역시/해운대구\", \"부산광역시/부산진구\", \"대구광역시/수성구\", \"대전광역시/서구\",\n  \"제주특별자치도/제주시\", \"all\"\n];\nif (!allowedAreas.includes(input.area)) {\n  throw new Error('Invalid area setting. Choose a supported Korean district selector or all. No Actor has started.');\n}\nconst scheduled = ['production', 'trigger'].includes($execution.mode) && $('Monday at 08h').isExecuted;\nreturn [{ json: { input, scheduled, scope: JSON.stringify(input) } }];"
+      }
+    },
+    {
+      "name": "Start KR",
+      "id": "e5017f1d-6a6b-5964-8ad1-353213963353",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        680,
+        320
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/actors/evliya~kr-nemoapp-scraper/runs?memory=512&timeout=600",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "responseFormat": "json",
+              "fullResponse": true
+            }
+          }
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Watch settings').first(0, 0).json.input) }}"
+      },
+      "retryOnFail": false,
+      "onError": "stopWorkflow"
+    },
+    {
+      "name": "Check KR",
+      "id": "76454091-d94e-57cc-859e-785e6d5f73df",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        890,
+        320
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// The only back edge comes from a read-only status request.\nconst responses = $input.all();\nconst { statusCode, body } = responses[0]?.json || {};\nconst start = $('Start KR').first(0, 0).json.body?.data;\nconst run = body?.data;\nconst validId = id => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(id);\nif (responses.length !== 1 || ![200, 201].includes(statusCode) || !validId(start?.id) || run?.id !== start.id) {\n  throw new Error('KR returned a missing or mismatched run ID. Inspect Apify before another start.');\n}\nfunction stop(reason) {\n  throw new Error('KR run ' + run.id + ': ' + reason + '. No restart. Check Apify before another execution.');\n}\nif (['FAILED', 'TIMED-OUT', 'ABORTED', 'TIMING-OUT', 'ABORTING'].includes(run.status)) stop(run.status);\nconst done = run.status === 'SUCCEEDED';\nif (!done && !['READY', 'RUNNING'].includes(run.status)) stop('unrecognized status');\nif (!done && $runIndex >= 40) stop('40 status checks reached');\nif (done && !validId(run.defaultDatasetId)) stop('missing dataset ID');\nreturn [{ json: { runId: run.id, done, datasetId: done ? run.defaultDatasetId : null } }];"
+      }
+    },
+    {
+      "name": "KR succeeded?",
+      "id": "347f9d9d-617e-5ea0-8308-1a3579087d10",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        320
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "12ca2c13-43da-506f-83fd-d3fac6aa901c",
+              "leftValue": "={{ $json.done }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Wait KR 15s",
+      "id": "1a6aeac1-c9a6-59cd-8046-fea55bd1f72b",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        570
+      ],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 15,
+        "unit": "seconds"
+      }
+    },
+    {
+      "name": "Poll KR",
+      "id": "053e6cad-ae6f-5c5a-88e9-3ed96a1ae264",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        890,
+        570
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.apify.com/v2/actor-runs/{{ $json.runId }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "responseFormat": "json",
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "retryOnFail": false,
+      "onError": "stopWorkflow"
+    },
+    {
+      "name": "Read KR",
+      "id": "27512f52-c145-5b8e-8921-f6784dd3d7c0",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1310,
+        320
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.apify.com/v2/datasets/{{ $json.datasetId }}/items?format=json&clean=false&limit=201",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "responseFormat": "json",
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "retryOnFail": false,
+      "onError": "stopWorkflow"
+    },
+    {
+      "name": "Validate KR",
+      "id": "cda684c7-5148-5a1e-8299-d80a923e7945",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1520,
+        320
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// Keep the HTTP response intact so a batch of listings never fans out into extra paid starts.\nconst packets = $input.all();\nconst { statusCode, body, headers } = packets[0]?.json || {};\nconst limit = $('Watch settings').first(0, 0).json.input.maxItems;\nconst total = Object.entries(headers || {}).find(([key]) => key.toLowerCase() === 'x-apify-pagination-total')?.[1];\nif (packets.length !== 1 || statusCode !== 200 || !Array.isArray(body) || !body.length ||\n    body.length > limit || (total != null && String(total) !== String(body.length))) {\n  throw new Error('KR dataset empty, split, truncated or over limit. Previous snapshot retained.');\n}\nconst seen = new Set();\nconst short = (v, n = 80) => typeof v === 'string' ? v.replace(/[\\u0000-\\u001f\\u007f<>@|*_`~]/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, n) : '';\nconst flag = x => typeof x === 'boolean' ? x : null;\nconst nonnegative = x => Number.isFinite(x) && x >= 0 ? x : null;\nconst amount = x => Number.isFinite(x) && x > 0 ? x : null;\nconst rows = body.map(r => {\n  const raw = r?.listingId;\n  const id = typeof raw === 'string' || Number.isSafeInteger(raw) ? String(raw).trim() : '';\n  if (!/^[A-Za-z0-9_-]{1,80}$/.test(id) || seen.has(id)) throw new Error('KR missing, invalid or duplicate listingId.');\n  seen.add(id);\n  const url = typeof r.sourceUrl === 'string' ? r.sourceUrl.split(/[?#]/)[0] : '';\n  const fee = nonnegative(r.managementFeeKrw);\n  const feeDisclosure = r.managementFeeKrw == null ? 'undisclosed' : fee === null ? 'invalid' : 'disclosed';\n  const keyMoneyStatus = ['not_listed', 'zero', 'disclosed'].includes(r.keyMoneyStatus) ? r.keyMoneyStatus : 'unknown';\n  const keyMoneyKrw = keyMoneyStatus === 'zero' && (r.keyMoneyKrw === 0 || r.keyMoneyKrw == null)\n    ? 0 : keyMoneyStatus === 'disclosed' ? amount(r.keyMoneyKrw) : null;\n  return {\n    key: 'KR:' + id, listingId: id, title: short(r.title) || id,\n    knownMonthlyCostKrw: amount(r.knownMonthlyCostKrw), monthlyRentKrw: amount(r.monthlyRentKrw),\n    vatExcluded: flag(r.vatExcluded), managementFeeKrw: fee, feeDisclosure, keyMoneyKrw, keyMoneyStatus,\n    keyMoneyLabel: keyMoneyStatus === 'not_listed' ? 'undisclosed' : keyMoneyKrw === null ? 'unknown' : 'KRW ' + keyMoneyKrw,\n    sourceUrl: /^https:\\/\\/(?:www\\.)?nemoapp\\.kr\\/share\\/store\\/[A-Za-z0-9_/-]+$/i.test(url) && url.length <= 320 ? url : null,\n  };\n});\nreturn [{ json: { rows } }];"
+      }
+    },
+    {
+      "name": "Compare samples",
+      "id": "ede54316-d1a6-50bb-874a-98cdc809414e",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1830,
+        320
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// Compare consecutive complete Nemo Korea samples for this exact district scope.\nconst cfg = $('Watch settings').first(0, 0).json;\nconst rows = $input.first().json.rows;\nconst saved = $getWorkflowStaticData('global').weekly;\nconst prior = saved?.scope === cfg.scope ? saved : null;\nconst before = new Map((prior?.rows || []).map(row => [row.key, row]));\nconst drops = [], review = [], newlySeen = [];\nfor (const row of rows) {\n  const prev = before.get(row.key);\n  if (!prev) { newlySeen.push(row); continue; }\n  before.delete(row.key);\n  const pair = [prev, row];\n  const reasons = [];\n  if (!pair.every(x => Number.isFinite(x.knownMonthlyCostKrw) && x.knownMonthlyCostKrw > 0)) reasons.push('missing or invalid monthly cost');\n  if (typeof prev.vatExcluded !== 'boolean' || prev.vatExcluded !== row.vatExcluded) reasons.push('VAT changed or unknown');\n  if (row.feeDisclosure !== prev.feeDisclosure || !['disclosed', 'undisclosed'].includes(row.feeDisclosure)) {\n    reasons.push('management fee disclosure changed or invalid');\n  }\n  if (pair.some(x => Number.isFinite(x.monthlyRentKrw) && x.monthlyRentKrw + (x.feeDisclosure === 'disclosed' ? x.managementFeeKrw : 0) !== x.knownMonthlyCostKrw)) {\n    reasons.push('known cost disagrees with components');\n  }\n  const item = { ...row, previous: prev, currency: 'KRW', previousCostKrw: prev.knownMonthlyCostKrw };\n  if (reasons.length) review.push({ ...item, reasons });\n  else if (row.knownMonthlyCostKrw < prev.knownMonthlyCostKrw) {\n    const decreaseKrw = prev.knownMonthlyCostKrw - row.knownMonthlyCostKrw;\n    drops.push({ ...item, decreaseKrw, decreasePct: Math.round(decreaseKrw / prev.knownMonthlyCostKrw * 10000) / 100 });\n  }\n}\ndrops.sort((a, b) => b.decreasePct - a.decreasePct);\nconst capturedAt = new Date().toISOString();\nconst report = {\n  mode: cfg.scheduled ? 'scheduled' : 'preview', capturedAt, previousAt: prior?.capturedAt || null,\n  baseline: !prior, sampleSize: rows.length, area: cfg.input.area,\n  drops, review, newlySeen, notSeen: [...before.values()],\n};\nreturn [{ json: { report, snapshot: { capturedAt, scope: cfg.scope, rows } } }];"
+      }
+    },
+    {
+      "name": "Build brief",
+      "id": "e3404dac-0eb6-5ad0-82ac-e79cc17246fd",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2040,
+        320
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const { report, snapshot } = $input.first().json;\nconst krw = n => Number.isFinite(n) ? 'KRW ' + Math.round(n) : 'unknown';\nconst info = r => [\n  'fee: ' + (r.feeDisclosure === 'disclosed' ? krw(r.managementFeeKrw) : r.feeDisclosure),\n  'VAT excluded: ' + (r.vatExcluded ?? '?'),\n  'key money: ' + r.keyMoneyLabel,\n].join(' | ');\nconst subject = 'Nemo Korea | ' + report.area + ' | ' + report.capturedAt.slice(0, 10) + ' | ' + report.drops.length + ' cost cuts';\nconst notice = 'Compares knownMonthlyCostKrw (monthly rent + disclosed management fee). Deposits and key money are separate.';\nconst groups = [\n  ['Confirmed monthly cost drops', report.drops, r => krw(r.previousCostKrw) + ' → ' + krw(r.knownMonthlyCostKrw) + ' (-' + r.decreasePct + '%)'],\n  ['Manual review', report.review, r => krw(r.previousCostKrw) + ' → ' + krw(r.knownMonthlyCostKrw) + ' | ' + r.reasons.join(', ')],\n  ['New to sample', report.newlySeen, r => krw(r.knownMonthlyCostKrw)],\n  ['Not seen in sample', report.notSeen, r => 'last seen at ' + krw(r.knownMonthlyCostKrw)],\n];\nconst lines = [subject, report.mode + ' · ' + report.sampleSize + ' rows · ' +\n  (report.baseline ? 'baseline only' : 'previous sample ' + report.previousAt), notice, 'Absence from this sample does not prove a listing closed.'];\nfor (const [label, items, render] of groups) {\n  lines.push('', label + ' (' + items.length + ')');\n  let printed = 0, remaining = 770;\n  for (const r of items) {\n    const detail = r.key + ' ' + r.title + ' | ' + render(r) + '\\n' + info(r) + (r.sourceUrl ? '\\n' + r.sourceUrl : '');\n    if (detail.length > remaining) break;\n    lines.push(detail);\n    remaining -= detail.length + 1;\n    printed++;\n  }\n  if (printed < items.length) lines.push('+' + (items.length - printed) + ' more in report');\n}\nreturn [{ json: { subject, text: lines.join('\\n'), report, snapshot } }];"
+      }
+    },
+    {
+      "name": "Save on schedule",
+      "id": "f0d2c958-08ed-5c20-8788-2822fb3fede5",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2250,
+        320
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const { report, snapshot, subject, text } = $input.first().json;\nconst scheduled = $('Watch settings').first(0, 0).json.scheduled === true;\nif (scheduled && report.mode === 'scheduled') {\n  // Only successful production executions persist the replacement.\n  $getWorkflowStaticData('global').weekly = snapshot;\n}\nreturn [{ json: { scheduled, subject, text, report } }];"
+      }
+    },
+    {
+      "name": "Scheduled delivery?",
+      "id": "5ae7836e-7f19-5f3d-86ef-b67bd8bb9be7",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2460,
+        320
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b6bf4081-f510-5b0d-8540-8afab8ef9941",
+              "leftValue": "={{ $json.scheduled }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Preview only",
+      "id": "745139e3-b602-5a05-82cc-b8649c50d464",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2690,
+        620
+      ],
+      "parameters": {}
+    },
+    {
+      "name": "Send to Slack",
+      "id": "ec598cf2-8080-5461-83aa-ce41457e7876",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        2960,
+        140
+      ],
+      "parameters": {
+        "authentication": "accessToken",
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "={{ $vars.WATCH_SLACK_CHANNEL }}",
+          "mode": "id"
+        },
+        "messageType": "text",
+        "text": "={{ $json.text }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false,
+          "unfurl_links": false,
+          "unfurl_media": false,
+          "mrkdwn": false,
+          "link_names": false
+        }
+      },
+      "disabled": true,
+      "retryOnFail": false,
+      "onError": "stopWorkflow"
+    },
+    {
+      "name": "Send by email",
+      "id": "e03bd015-3958-537d-8c9a-3181a553b14c",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        2960,
+        350
+      ],
+      "parameters": {
+        "operation": "send",
+        "fromEmail": "={{ $vars.WATCH_FROM }}",
+        "toEmail": "={{ $vars.WATCH_TO }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "text",
+        "text": "={{ $json.text }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "disabled": true,
+      "retryOnFail": false,
+      "onError": "stopWorkflow"
+    },
+    {
+      "name": "POST report",
+      "id": "d2737aeb-136f-5c39-82db-e7b43e8772cc",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2960,
+        560
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $vars.WATCH_WEBHOOK_URL }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "fullResponse": true
+            }
+          }
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.report) }}"
+      },
+      "retryOnFail": false,
+      "onError": "stopWorkflow",
+      "disabled": true
+    }
+  ],
+  "connections": {
+    "Manual preview": {
+      "main": [
+        [
+          {
+            "node": "Watch settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monday at 08h": {
+      "main": [
+        [
+          {
+            "node": "Watch settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Watch settings": {
+      "main": [
+        [
+          {
+            "node": "Start KR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start KR": {
+      "main": [
+        [
+          {
+            "node": "Check KR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check KR": {
+      "main": [
+        [
+          {
+            "node": "KR succeeded?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "KR succeeded?": {
+      "main": [
+        [
+          {
+            "node": "Read KR",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait KR 15s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read KR": {
+      "main": [
+        [
+          {
+            "node": "Validate KR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait KR 15s": {
+      "main": [
+        [
+          {
+            "node": "Poll KR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Poll KR": {
+      "main": [
+        [
+          {
+            "node": "Check KR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate KR": {
+      "main": [
+        [
+          {
+            "node": "Compare samples",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compare samples": {
+      "main": [
+        [
+          {
+            "node": "Build brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build brief": {
+      "main": [
+        [
+          {
+            "node": "Save on schedule",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save on schedule": {
+      "main": [
+        [
+          {
+            "node": "Scheduled delivery?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Scheduled delivery?": {
+      "main": [
+        [
+          {
+            "node": "Send to Slack",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send by email",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "POST report",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Preview only",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Seoul"
+  }
+}
