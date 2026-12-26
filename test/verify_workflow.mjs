@@ -48,11 +48,15 @@ test('Graph, node references, IDs, both IF ports and reachability', () => {
   assert.deepEqual(edges('Scheduled delivery?', 1), ['Preview only']);
 });
 
-test('Public files, clean .gitignore, and zero embedded credentials or personal addresses', () => {
+test('Public files, clean .gitignore, isolated WATCH_KR_* variables, and zero embedded secrets', () => {
   const allowed = ['.gitignore', 'LICENSE', 'README.md', 'PUBLISH_KIT.md', file, 'test'];
   for (const f of readdirSync(root)) assert.ok(allowed.includes(f) || f === '.git', 'Unexpected entry ' + f);
   assert.deepEqual(readdirSync(join(root, 'test')), ['verify_workflow.mjs']);
   assert.ok(read('.gitignore').includes('!' + file), '.gitignore must unignore ' + file);
+  assert.equal(node('Send to Slack').parameters.channelId.value, '={{ $vars.WATCH_KR_SLACK_CHANNEL }}');
+  assert.equal(node('Send by email').parameters.fromEmail, '={{ $vars.WATCH_KR_FROM }}');
+  assert.equal(node('Send by email').parameters.toEmail, '={{ $vars.WATCH_KR_TO }}');
+  assert.equal(node('POST report').parameters.url, '={{ $vars.WATCH_KR_WEBHOOK_URL }}');
   const secrets = [
     /apify_api_[a-z0-9_-]{10,}/i, /(?:ghp_|github_pat_|xox[baprs]-|sk-)[a-z0-9_-]{14,}/i,
     /\bbearer\s+[a-zA-Z0-9._~-]{12,}/i, /hooks\.slack\.com\/services\/[a-z0-9/]+/i,
@@ -197,10 +201,25 @@ test('Confirmed KRW known monthly cost cut preserves undisclosed key money as un
   assert.equal(r.result.drops[0].keyMoneyLabel, 'undisclosed');
   assert.equal(r.result.drops[0].keyMoneyKrw, null);
 });
-test('Invalid Korean area selector stops before paid Start KR', () => {
+test('Missing or zero monthlyRentKrw cannot confirm a drop even if knownMonthlyCostKrw decreased', () => {
+  for (const badRent of [null, 0]) {
+    const r = week({ rows: [krRow({ monthlyRentKrw: badRent, knownMonthlyCostKrw: 3900000 })] }).result;
+    assert.equal(r.drops.length, 0);
+    assert.equal(r.review.length, 1);
+    assert.match(r.review[0].reasons.join(' '), /monthly rent/);
+  }
+});
+test('All-null cost batch aborts and preserves previous baseline', () => {
   const trace = [];
-  assert.throws(() => run({ trace, edit: s => s.replace('서울특별시/강남구', 'invalid/area') }), /Invalid area/);
-  assert.ok(!trace.includes('Start KR'));
+  assert.throws(() => week({ rows: [krRow({ knownMonthlyCostKrw: null, monthlyRentKrw: null })], trace }), /zero priced/);
+  assert.ok(!trace.includes('Save on schedule'));
+});
+test('Invalid Korean area selector or non-boolean includeDetails stops before paid Start KR', () => {
+  for (const edit of [s => s.replace('서울특별시/강남구', 'invalid/area'), s => s.replace('"includeDetails": true', '"includeDetails": "yes"')]) {
+    const trace = [];
+    assert.throws(() => run({ trace, edit }), /Invalid|includeDetails/);
+    assert.ok(!trace.includes('Start KR'));
+  }
 });
 test('Disappearing management fee or VAT flip triggers manual review instead of false drop', () => {
   const r1 = week({ rows: [krRow({ managementFeeKrw: null, knownMonthlyCostKrw: 4000000 })] }).result;
